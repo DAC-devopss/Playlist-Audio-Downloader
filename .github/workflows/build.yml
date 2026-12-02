@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compilar y comprobar el ejecutable
         shell: powershell
         run: ./build.ps1
@@ -22,7 +22,7 @@ jobs:
           if ($expected -ine $hash) { throw 'El SHA-256 no coincide.' }
           Write-Host "DAC $version | SHA-256 $hash"
       - name: Guardar el ejecutable sin firma y su SHA-256
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: DAC-Windows-x64-sin-firma
           path: |
