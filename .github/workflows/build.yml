@@ -1,0 +1,31 @@
+name: Compilar DAC x64
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y comprobar el ejecutable
+        shell: powershell
+        run: ./build.ps1
+      - name: Verificar versión y SHA-256
+        shell: powershell
+        run: |
+          $version = (Get-Item -LiteralPath ./DAC.exe).VersionInfo.FileVersion
+          $hash = (Get-FileHash -LiteralPath ./DAC.exe -Algorithm SHA256).Hash
+          $expected = (Get-Content -LiteralPath ./DAC.exe.sha256).Split(' ')[0]
+          if ($expected -ine $hash) { throw 'El SHA-256 no coincide.' }
+          Write-Host "DAC $version | SHA-256 $hash"
+      - name: Guardar el ejecutable sin firma y su SHA-256
+        uses: actions/upload-artifact@v4
+        with:
+          name: DAC-Windows-x64-sin-firma
+          path: |
+            DAC.exe
+            DAC.exe.sha256
+          if-no-files-found: error
