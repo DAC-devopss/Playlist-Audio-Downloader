@@ -1,0 +1,33 @@
+name: Compilar y probar macOS Apple Silicon
+on:
+  push:
+    branches: [macos-apple-silicon]
+    paths:
+      - MacApp.cs
+      - MacDownloads.cs
+      - PlaylistAudioDownloader.Mac.csproj
+      - build-mac.sh
+      - mac-icon.png
+      - .github/workflows/macos.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compilar, montar y probar el DMG arm64
+        run: bash ./build-mac.sh
+      - name: Guardar el DMG verificado y su SHA-256
+        uses: actions/upload-artifact@v6
+        with:
+          name: Playlist-Audio-Downloader-macOS-Apple-Silicon
+          path: |
+            dist/*.dmg
+            dist/*.dmg.sha256
+          if-no-files-found: error
