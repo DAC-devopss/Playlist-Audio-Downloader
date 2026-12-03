@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -13,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Playlist Audio Downloader")]
 [assembly: System.Reflection.AssemblyTitle("Playlist Audio Downloader")]
 [assembly: System.Reflection.AssemblyCompany("DAC")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 internal static class Program
@@ -33,7 +34,7 @@ internal static class Program
                     && Station.SpotifyLink("https://open.spotify.com/intl-es/playlist/Ab123?si=xyz")
                     && !Station.SpotifyLink("https://open.spotify.com.example/track/Ab123")
                     && !Station.SpotifyLink("https://open.spotify.com/track/Ab123\" --web")
-                    && app.CheckAudioOptions();
+                    && app.CheckAudioOptions() && DownloadReport.Check();
                 Environment.ExitCode = checks ? 0 : 1;
                 return;
             }
@@ -72,23 +73,32 @@ internal sealed class Station : Form
     private readonly NumericUpDown threads = new NumericUpDown();
     private readonly Label status = new Label();
     private readonly Label count = new Label();
+    private readonly Label summary = new Label();
     private readonly ProgressBar bar = new ProgressBar();
     private readonly Button start = new Button();
     private readonly Button cancel = new Button();
     private readonly Button browse = new Button();
+    private readonly Button retry = new Button();
     private readonly StringBuilder history = new StringBuilder();
+    private readonly HashSet<string> failures = new HashSet<string>(StringComparer.Ordinal);
     private CancellationTokenSource operation;
     private Form logWindow;
     private TextBox logText;
     private int completed;
+    private int downloaded;
+    private int skipped;
+    private string retryFolder;
+    private string retryAudio;
+    private string retryRate;
+    private string retryJobs;
 
     public Station()
     {
         Text = "Playlist Audio Downloader";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(720, 550);
-        MinimumSize = new Size(660, 580);
+        ClientSize = new Size(720, 575);
+        MinimumSize = new Size(660, 610);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 10);
         BackColor = Ink;
@@ -97,7 +107,7 @@ internal sealed class Station : Form
         var page = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 16, 28, 20), ColumnCount = 1, RowCount = 4 };
         page.RowStyles.Add(new RowStyle(SizeType.Absolute, 90));
         page.RowStyles.Add(new RowStyle(SizeType.Absolute, 207));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
+        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 154));
         page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(page);
 
@@ -148,8 +158,8 @@ internal sealed class Station : Form
         };
         input.Controls.Add(browse, 2, 5);
 
-        var monitor = new TableLayoutPanel { BackColor = PanelColor, Dock = DockStyle.Fill, Margin = new Padding(3, 12, 3, 3), Padding = new Padding(16, 9, 16, 8), ColumnCount = 1, RowCount = 4 };
-        foreach (int height in new[] { 22, 28, 26, 22 })
+        var monitor = new TableLayoutPanel { BackColor = PanelColor, Dock = DockStyle.Fill, Margin = new Padding(3, 12, 3, 3), Padding = new Padding(16, 9, 16, 8), ColumnCount = 1, RowCount = 5 };
+        foreach (int height in new[] { 22, 28, 26, 22, 24 })
             monitor.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
         page.Controls.Add(monitor);
         AddCaption(monitor, "MONITOR DE DESCARGA", 0, 0);
@@ -162,6 +172,10 @@ internal sealed class Station : Form
         count.ForeColor = Muted;
         count.AutoSize = true;
         monitor.Controls.Add(count, 0, 3);
+        summary.AutoSize = true;
+        summary.ForeColor = Light;
+        monitor.Controls.Add(summary, 0, 4);
+        DisplaySummary();
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 9, 0, 0), WrapContents = false };
         page.Controls.Add(actions);
@@ -169,10 +183,20 @@ internal sealed class Station : Form
         ConfigureButton(cancel, "Cancelar", false);
         var logs = new Button();
         ConfigureButton(logs, "Ver logs", false);
-        actions.Controls.AddRange(new Control[] { start, cancel, logs });
+        ConfigureButton(retry, "Reintentar fallidas", false);
+        retry.Width = 152;
+        actions.Controls.AddRange(new Control[] { start, cancel, logs, retry });
         AcceptButton = start;
         cancel.Enabled = false;
+        retry.Enabled = false;
         start.Click += StartDownload;
+        retry.Click += async delegate
+        {
+            if (operation != null || failures.Count == 0) return;
+            var requests = new string[failures.Count];
+            failures.CopyTo(requests);
+            await RunDownload(requests, retryFolder, retryAudio, retryRate, retryJobs, true);
+        };
         cancel.Click += delegate { if (operation != null) operation.Cancel(); };
         logs.Click += delegate { ShowLogs(); };
         FormClosing += delegate(object sender, FormClosingEventArgs e)
@@ -307,7 +331,13 @@ internal sealed class Station : Form
             link.Focus();
             return;
         }
-        string destination = folder.Text;
+        await RunDownload(new[] { url }, folder.Text, format.Text.ToLowerInvariant(), SelectedBitrate(),
+            threads.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), false);
+    }
+
+    private async Task RunDownload(string[] requests, string destination, string audio, string rate, string jobs, bool retrying)
+    {
+        if (operation != null) return;
         string existing = FindOnPath("spotdl.exe");
         string engine = existing ?? Spot;
         string ffmpeg = FindFfmpeg();
@@ -319,18 +349,22 @@ internal sealed class Station : Form
             "Preparar dependencias", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
 
+        if (!retrying)
+        {
+            failures.Clear();
+            downloaded = skipped = 0;
+            retryFolder = destination;
+            retryAudio = audio;
+            retryRate = rate;
+            retryJobs = jobs;
+            DisplaySummary();
+        }
         operation = new CancellationTokenSource();
         var token = operation.Token;
-        start.Enabled = browse.Enabled = link.Enabled = format.Enabled = bitrate.Enabled = threads.Enabled = false;
+        start.Enabled = browse.Enabled = link.Enabled = format.Enabled = bitrate.Enabled = threads.Enabled = retry.Enabled = false;
         cancel.Enabled = true;
-        count.Text = "";
-        completed = 0;
-        bar.Value = 0;
-        bar.Style = ProgressBarStyle.Marquee;
+        ResetProgress();
         status.Text = "Preparando la descarga…";
-        string audio = format.Text.ToLowerInvariant();
-        string rate = SelectedBitrate();
-        string jobs = threads.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var progress = new Progress<string>(OnLog);
         try
         {
@@ -349,12 +383,62 @@ internal sealed class Station : Form
                 if (ffmpeg == null) throw new IOException("FFmpeg no apareció tras la instalación.");
             }
             await Run(ffmpeg, "-version", Data, progress, token);
-            status.Text = "Buscando pistas y descargando…";
-            string options = "download " + Quote(url) + " --simple-tui --log-level INFO --format " + audio
-                + " --threads " + jobs + " --ffmpeg " + Quote(ffmpeg)
-                + " --output " + Quote("{artists} - {title}.{output-ext}") + " --bitrate " + rate;
-            await Run(engine, options, destination, progress, token);
-            status.Text = "SpotDL ha terminado. Consulta los logs para ver el resultado.";
+            bool needsDeno = false;
+            const int batchSize = 100;
+            for (int offset = 0; offset < requests.Length; offset += batchSize)
+            {
+                var batch = new ArraySegment<string>(requests, offset, Math.Min(batchSize, requests.Length - offset));
+                ResetProgress();
+                status.Text = retrying ? "Reintentando solo las pistas fallidas…" : "Buscando pistas y descargando…";
+                var report = new DownloadReport();
+                var batchProgress = new Progress<string>(line => { report.ReadLog(line); OnLog(line); });
+                string path = Path.Combine(Data, "errors-" + Guid.NewGuid().ToString("N") + ".txt");
+                bool recorded = false;
+                try
+                {
+                    string options = DownloadArguments(batch) + " --simple-tui --log-level INFO --format " + audio
+                        + " --threads " + jobs + " --ffmpeg " + Quote(ffmpeg)
+                        + " --output " + Quote("{artists} - {title}.{output-ext}") + " --bitrate " + rate
+                        + " --save-errors " + Quote(path);
+                    if (retrying) options += " --overwrite skip";
+                    await Run(engine, options, destination, batchProgress, token);
+                    if (File.Exists(path))
+                    {
+                        var batchFailures = DownloadReport.ReadFailures(File.ReadLines(path, Encoding.UTF8));
+                        foreach (string request in batch) failures.Remove(request);
+                        failures.UnionWith(batchFailures);
+                        recorded = true;
+                    }
+                    needsDeno |= report.DenoNotice;
+                }
+                finally
+                {
+                    if (!retrying || recorded)
+                    {
+                        downloaded += report.Downloaded;
+                        skipped += report.Skipped;
+                    }
+                    DisplaySummary();
+                    if (File.Exists(path)) File.Delete(path);
+                }
+            }
+            status.Text = failures.Count == 0 ? "Descarga finalizada. Consulta los logs si necesitas más detalles."
+                : "Descarga finalizada con fallos. Puedes reintentar esas pistas.";
+            if (needsDeno && failures.Count > 0 && FindSpotDependency("deno.exe") == null)
+            {
+                token.ThrowIfCancellationRequested();
+                if (MessageBox.Show(this,
+                    "spotDL indicó que algunas pistas pueden necesitar Deno. ¿Quieres instalarlo en tu perfil?",
+                    "Instalar Deno", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    status.Text = "Instalando Deno…";
+                    await Run(engine, "--download-deno", Data, progress, token);
+                    string deno = FindSpotDependency("deno.exe");
+                    if (deno == null) throw new IOException("Deno no apareció tras la instalación.");
+                    await Run(deno, "--version", Data, progress, token);
+                    status.Text = "Deno instalado. Pulsa Reintentar fallidas para volver a intentarlo.";
+                }
+            }
         }
         catch (OperationCanceledException) { status.Text = "Descarga cancelada."; }
         catch (Exception ex)
@@ -370,13 +454,40 @@ internal sealed class Station : Form
             start.Enabled = browse.Enabled = link.Enabled = format.Enabled = threads.Enabled = true;
             bitrate.Enabled = bitrate.Text != Lossless;
             cancel.Enabled = false;
+            retry.Enabled = failures.Count > 0;
         }
+    }
+
+    private void ResetProgress()
+    {
+        count.Text = "";
+        completed = 0;
+        bar.Value = 0;
+        bar.Style = ProgressBarStyle.Marquee;
+    }
+
+    private void DisplaySummary()
+    {
+        summary.Text = String.Format("Descargadas: {0}    Omitidas: {1}    Fallidas registradas: {2}",
+            downloaded, skipped, failures.Count);
+    }
+
+    internal static string DownloadArguments(IEnumerable<string> requests)
+    {
+        var arguments = new StringBuilder("download");
+        foreach (string request in requests) arguments.Append(' ').Append(Quote(request));
+        return arguments.ToString();
     }
 
     private static string FindFfmpeg()
     {
-        string managed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".spotdl", "ffmpeg.exe");
-        return FindOnPath("ffmpeg.exe") ?? (File.Exists(managed) ? managed : null);
+        return FindSpotDependency("ffmpeg.exe");
+    }
+
+    private static string FindSpotDependency(string name)
+    {
+        string managed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".spotdl", name);
+        return FindOnPath(name) ?? (File.Exists(managed) ? managed : null);
     }
 
     private static string FindOnPath(string name)
@@ -441,6 +552,7 @@ internal sealed class Station : Form
             settings.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
             settings.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
             settings.EnvironmentVariables["NO_COLOR"] = "1";
+            settings.EnvironmentVariables["COLUMNS"] = "4096";
             using (var process = new Process { StartInfo = settings })
             {
                 DataReceivedEventHandler read = delegate(object sender, DataReceivedEventArgs line)
@@ -505,5 +617,54 @@ internal sealed class Station : Form
         logWindow.Show(this);
         logText.SelectionStart = logText.TextLength;
         logText.ScrollToCaret();
+    }
+}
+
+internal sealed class DownloadReport
+{
+    private static readonly Regex Failure = new Regex(
+        @"^https?://open\.spotify\.com/(?:intl-[a-zA-Z-]+/)?track/([A-Za-z0-9]+)(?:\?\S+)?\s+-\s+");
+    private static readonly Regex SkippedLine = new Regex(
+        @"^Skipping (?:explicit song:|.*\((?:file already exists|skip file found)\))");
+
+    internal int Downloaded { get; private set; }
+    internal int Skipped { get; private set; }
+    internal bool DenoNotice { get; private set; }
+
+    internal void ReadLog(string line)
+    {
+        line = line.Trim();
+        if (line.StartsWith("Downloaded \"", StringComparison.Ordinal)) Downloaded++;
+        if (SkippedLine.IsMatch(line)) Skipped++;
+        if (line.IndexOf("require Deno", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            line.IndexOf("--download-deno", StringComparison.OrdinalIgnoreCase) >= 0)
+            DenoNotice = true;
+    }
+
+    internal static HashSet<string> ReadFailures(IEnumerable<string> lines)
+    {
+        var urls = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string line in lines)
+        {
+            Match match = Failure.Match(line.Trim());
+            if (match.Success) urls.Add("https://open.spotify.com/track/" + match.Groups[1].Value);
+        }
+        return urls;
+    }
+
+    internal static bool Check()
+    {
+        var report = new DownloadReport();
+        report.ReadLog("1/3 complete");
+        report.ReadLog("Downloaded \"Artist - New track\": https://music.youtube.com/watch?v=example");
+        report.ReadLog("Skipping Artist - Existing track (file already exists) (duplicate)");
+        report.ReadLog("Some YouTube downloads require Deno. Run spotdl --download-deno");
+        var failures = ReadFailures(new[] { "2026-12-03-00-00-00",
+            "https://open.spotify.com/track/TestFailed?si=1 - AudioProviderError: test",
+            "http://open.spotify.com/track/TestFailed - AudioProviderError: duplicate",
+            "https://open.spotify.com/playlist/TestList - ignored",
+            "https://example.com/track/TestOther - ignored" });
+        return report.Downloaded == 1 && report.Skipped == 1 && report.DenoNotice && failures.Count == 1 &&
+            Station.DownloadArguments(failures) == "download \"https://open.spotify.com/track/TestFailed\"";
     }
 }

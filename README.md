@@ -12,6 +12,7 @@ Abre la [última versión estable](https://github.com/DAC-devopss/Playlist-Audio
 2. Selecciona el formato de audio, el bitrate y la carpeta de destino.
 3. Pulsa **Descargar**. Si faltan spotDL o FFmpeg, el programa te ofrecerá prepararlos en tu perfil.
 4. Consulta el contador de pistas procesadas o abre **Ver logs** para ver el detalle de la sesión. También puedes pulsar **Cancelar** durante la descarga.
+5. Al terminar, revisa cuántas pistas se descargaron, se omitieron o fallaron. **Reintentar fallidas** vuelve a intentar únicamente las pistas registradas como fallidas en esa descarga y usa el mismo formato y carpeta.
 
 ## Formatos y calidad
 
@@ -25,7 +26,7 @@ El programa empieza con **MP3 a 320 kbps** y **dos descargas simultáneas**. Pue
 
 ## Cómo obtiene el audio
 
-El enlace identifica las pistas en Spotify. **spotDL** busca el audio en proveedores externos y **FFmpeg** lo convierte al formato elegido. La disponibilidad depende del catálogo, el proveedor y la conexión. Algunos vídeos pueden requerir Deno. El contador de progreso incluye pistas omitidas o con error. Usa el programa con audio que tengas derecho a descargar.
+El enlace identifica las pistas en Spotify. **spotDL** busca el audio en proveedores externos y **FFmpeg** lo convierte al formato elegido. La disponibilidad depende del catálogo, el proveedor y la conexión. Si spotDL avisa de que puede hacer falta Deno al fallar una pista, el programa ofrece instalarlo en tu perfil antes de reintentar. El contador de progreso incluye pistas omitidas o con error. Usa el programa con audio que tengas derecho a descargar.
 
 El programa reutiliza spotDL y FFmpeg cuando los encuentra. Si instala spotDL 4.6.0, guarda el ejecutable oficial en `%LOCALAPPDATA%\DAC` y verifica su SHA-256. FFmpeg se prepara con el instalador incorporado en spotDL. Esta instalación funciona sin Python ni WinGet por separado.
 
@@ -35,6 +36,7 @@ Desde Windows PowerShell, ejecuta `./build.ps1`. El script incorpora el icono de
 
 ## Versiones
 
+- **1.2** incluye un resumen de descargas, reintento de pistas fallidas e instalación opcional de Deno cuando spotDL indica que puede necesitarlo.
 - **1.1** incorpora el icono de chip con onda de audio en el ejecutable y en la ventana, y reorganiza esta guía.
 - **1.0** es la primera versión estable del proyecto.
 - **13.3** se conserva en GitHub como versión preliminar.
