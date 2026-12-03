@@ -85,6 +85,7 @@ internal sealed class Station : Form
     public Station()
     {
         Text = "Playlist Audio Downloader";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(720, 550);
         MinimumSize = new Size(660, 580);
@@ -492,7 +493,7 @@ internal sealed class Station : Form
     private void ShowLogs()
     {
         if (logWindow != null) { logWindow.Activate(); return; }
-        logWindow = new Form { Text = "Playlist Audio Downloader · Logs", Size = new Size(820, 470), StartPosition = FormStartPosition.CenterParent };
+        logWindow = new Form { Text = "Playlist Audio Downloader · Logs", Icon = Icon, Size = new Size(820, 470), StartPosition = FormStartPosition.CenterParent };
         logText = new TextBox
         {
             Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false,

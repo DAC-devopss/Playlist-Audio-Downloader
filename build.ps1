@@ -2,7 +2,8 @@ $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $exe = Join-Path $PSScriptRoot 'DAC.exe'
 $source = Join-Path $PSScriptRoot 'Dac.cs'
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll $source
+$icon = Join-Path $PSScriptRoot 'PlaylistAudioDownloader.ico'
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" "/win32icon:$icon" /r:System.Windows.Forms.dll /r:System.Drawing.dll $source
 if ($LASTEXITCODE -ne 0) { throw "La compilación falló ($LASTEXITCODE)." }
 
 $test = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru

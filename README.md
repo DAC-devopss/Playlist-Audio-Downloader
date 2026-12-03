@@ -1,24 +1,39 @@
 # Playlist Audio Downloader
 
-Descargador de audio para Windows x64 con .NET Framework 4.8, desarrollado por DAC. La serie estable comienza en la versión 1.0. La versión 13.3 fue una publicación preliminar.
+Aplicación de escritorio de **DAC** para guardar el audio de canciones, álbumes y listas en Windows. Pega un enlace, elige el formato y la carpeta de destino, y sigue el progreso desde la ventana principal.
 
-Descarga el ejecutable desde Releases, pega un enlace de una canción, álbum o lista y elige una carpeta y un formato. «Ver logs» abre el registro de la sesión en una ventana aparte. El contador de spotDL incluye elementos omitidos y errores. Usa el programa con audio que tengas derecho a descargar.
+## Descargar
 
-## Dependencias
+Abre la [última versión estable](https://github.com/DAC-devopss/Playlist-Audio-Downloader/releases/latest) y descarga el archivo `.exe` para **Windows x64**. Requiere **.NET Framework 4.8** y conexión a Internet. El ejecutable se distribuye sin firma digital, por lo que SmartScreen puede mostrar un aviso. El archivo `.sha256` de la misma versión permite verificar la descarga.
 
-Al pulsar «Descargar», el programa busca spotDL y FFmpeg en el PATH. Si faltan, solicita permiso para prepararlos. Descarga el ejecutable oficial de spotDL 4.6.0 en `%LOCALAPPDATA%\DAC` y verifica el SHA-256 de la versión publicada. Para FFmpeg utiliza `spotdl --download-ffmpeg` en el perfil del usuario. La versión descargada de spotDL es autónoma y funciona sin instalar Python ni WinGet por separado. El programa y sus procesos de descarga se abren sin consola.
+## Cómo usarlo
 
-Los formatos disponibles son MP3, FLAC, OGG (Vorbis), OPUS, M4A (AAC) y WAV. El selector de bitrate ajusta sus valores al formato. MP3 comienza en 320 kbps y, junto con OGG, admite niveles VBR de 0 a 9. Para WAV y FLAC se desactiva el ajuste de bitrate. Aumentar los kbps al recodificar no mejora la calidad del audio de origen. El programa comienza con dos descargas simultáneas y permite elegir entre una y dieciséis.
+1. Abre el ejecutable y pega un enlace de una canción, álbum o lista de Spotify.
+2. Selecciona el formato de audio, el bitrate y la carpeta de destino.
+3. Pulsa **Descargar**. Si faltan spotDL o FFmpeg, el programa te ofrecerá prepararlos en tu perfil.
+4. Consulta el contador de pistas procesadas o abre **Ver logs** para ver el detalle de la sesión. También puedes pulsar **Cancelar** durante la descarga.
 
-SpotDL obtiene el audio de sus proveedores, por lo que la disponibilidad depende del catálogo, el proveedor y la conexión. Algunos vídeos pueden requerir Deno.
+## Formatos y calidad
 
-## Compilación y firma
+| Formato | Ajuste de bitrate |
+| --- | --- |
+| MP3, OGG | Bitrate fijo o calidad variable (VBR) |
+| M4A, OPUS | Bitrate configurable según el formato |
+| FLAC, WAV | Formatos sin pérdida, con el selector de bitrate desactivado |
 
-Ejecuta `./build.ps1` desde Windows PowerShell. El script compila, prueba el arranque en modo de verificación, valida la arquitectura y el subsistema del PE y genera `DAC.exe.sha256`. El flujo de la carpeta `.github` está preparado para GitHub Actions y deja un artefacto sin firma. Se puede ejecutar manualmente o al subir una etiqueta `v*`.
+El programa empieza con **MP3 a 320 kbps** y **dos descargas simultáneas**. Puedes elegir entre una y dieciséis. Recodificar a un bitrate mayor no recupera calidad que el audio original haya perdido.
 
-El EXE entregado carece de firma Authenticode y puede mostrar un aviso de SmartScreen. Para añadir SignPath, el proyecto debe obtener la aprobación del servicio o disponer de una organización SignPath con un certificado válido. Una vez configurados el proyecto, la política y el secreto de acceso, integra la acción oficial de SignPath para firmar el artefacto generado por el trabajo de compilación. Antes de distribuirlo, comprueba el estado `Valid` con `Get-AuthenticodeSignature` y vuelve a calcular el SHA-256 del archivo firmado.
+## Cómo obtiene el audio
 
-La compilación y el arranque se verifican en Windows x64. En una prueba anterior se verificaron las instalaciones de spotDL y FFmpeg y una descarga parcial de una lista pública en MP3.
+El enlace identifica las pistas en Spotify. **spotDL** busca el audio en proveedores externos y **FFmpeg** lo convierte al formato elegido. La disponibilidad depende del catálogo, el proveedor y la conexión. Algunos vídeos pueden requerir Deno. El contador de progreso incluye pistas omitidas o con error. Usa el programa con audio que tengas derecho a descargar.
 
-- [Distribución oficial de spotDL 4.6.0 y sus SHA-256](https://github.com/spotDL/spotify-downloader/releases/expanded_assets/v4.6.0)
-- [Instalación de FFmpeg con spotDL](https://spotdl.github.io/spotify-downloader/installation/)
+El programa reutiliza spotDL y FFmpeg cuando los encuentra. Si instala spotDL 4.6.0, guarda el ejecutable oficial en `%LOCALAPPDATA%\DAC` y verifica su SHA-256. FFmpeg se prepara con el instalador incorporado en spotDL. Esta instalación funciona sin Python ni WinGet por separado.
+
+## Compilar
+
+Desde Windows PowerShell, ejecuta `./build.ps1`. El script incorpora el icono del programa, compila el ejecutable de Windows x64, prueba el arranque y escribe el archivo SHA-256. GitHub Actions realiza la misma compilación al ejecutar el flujo manualmente o al publicar una etiqueta `v*`.
+
+## Versiones
+
+- **1.0** es la primera versión estable del proyecto.
+- **13.3** se conserva en GitHub como versión preliminar.
