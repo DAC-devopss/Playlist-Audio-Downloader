@@ -35,5 +35,6 @@ Desde Windows PowerShell, ejecuta `./build.ps1`. El script incorpora el icono de
 
 ## Versiones
 
+- **1.1** incorpora el icono de chip con onda de audio en el ejecutable y en la ventana, y reorganiza esta guía.
 - **1.0** es la primera versión estable del proyecto.
 - **13.3** se conserva en GitHub como versión preliminar.
