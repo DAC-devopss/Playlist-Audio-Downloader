@@ -10,8 +10,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyProduct("DAC Audio Download Station")]
-[assembly: System.Reflection.AssemblyFileVersion("13.3.0.0")]
+[assembly: System.Reflection.AssemblyProduct("Playlist Audio Downloader")]
+[assembly: System.Reflection.AssemblyTitle("Playlist Audio Downloader")]
+[assembly: System.Reflection.AssemblyCompany("DAC")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 internal static class Program
@@ -38,7 +41,7 @@ internal static class Program
             using (var instance = new Mutex(true, @"Local\DAC.AudioDownloadStation", out firstInstance))
             {
                 if (firstInstance) Application.Run(app);
-                else MessageBox.Show("DAC ya está abierto.", "DAC");
+                else MessageBox.Show("Playlist Audio Downloader ya está abierto.", "Playlist Audio Downloader");
             }
         }
     }
@@ -81,7 +84,7 @@ internal sealed class Station : Form
 
     public Station()
     {
-        Text = "DAC · Audio Download Station";
+        Text = "Playlist Audio Downloader";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(720, 550);
         MinimumSize = new Size(660, 580);
@@ -97,7 +100,7 @@ internal sealed class Station : Form
         page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(page);
 
-        var header = new Panel { Dock = DockStyle.Fill, AccessibleName = "DAC Audio Download Station" };
+        var header = new Panel { Dock = DockStyle.Fill, AccessibleName = "Playlist Audio Downloader, por DAC" };
         header.Paint += DrawBrand;
         page.Controls.Add(header);
         var input = new TableLayoutPanel { BackColor = PanelColor, Dock = DockStyle.Fill, Padding = new Padding(16, 10, 16, 8), ColumnCount = 3, RowCount = 6 };
@@ -176,7 +179,7 @@ internal sealed class Station : Form
             if (operation == null) return;
             e.Cancel = true;
             operation.Cancel();
-            status.Text = "Cancelando… Cierra DAC cuando termine.";
+            status.Text = "Cancelando… Cierra el programa cuando termine.";
         };
     }
 
@@ -206,7 +209,7 @@ internal sealed class Station : Form
                 new PointF(154 * scale, 34 * scale), new PointF(166 * scale, 34 * scale)
             });
             TextRenderer.DrawText(e.Graphics, "DAC", brand, new Point((int)(19 * scale), (int)(12 * scale)), Light, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(e.Graphics, "AUDIO DOWNLOAD STATION", Font, new Point((int)(10 * scale), (int)(68 * scale)), Blue);
+            TextRenderer.DrawText(e.Graphics, "PLAYLIST AUDIO DOWNLOADER", Font, new Point((int)(10 * scale), (int)(68 * scale)), Blue);
         }
     }
 
@@ -309,7 +312,7 @@ internal sealed class Station : Form
         string ffmpeg = FindFfmpeg();
         bool installSpot = existing == null && !File.Exists(Spot);
         if ((installSpot || ffmpeg == null) && MessageBox.Show(this,
-            "DAC necesita preparar " + (installSpot ? "spotDL 4.6.0" : "") +
+            "Para descargar, hay que preparar " + (installSpot ? "spotDL 4.6.0" : "") +
             (installSpot && ffmpeg == null ? " y " : "") + (ffmpeg == null ? "FFmpeg" : "") +
             ". La instalación se realiza en tu perfil y requiere Internet. ¿Continuar?",
             "Preparar dependencias", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
@@ -489,7 +492,7 @@ internal sealed class Station : Form
     private void ShowLogs()
     {
         if (logWindow != null) { logWindow.Activate(); return; }
-        logWindow = new Form { Text = "DAC · Logs", Size = new Size(820, 470), StartPosition = FormStartPosition.CenterParent };
+        logWindow = new Form { Text = "Playlist Audio Downloader · Logs", Size = new Size(820, 470), StartPosition = FormStartPosition.CenterParent };
         logText = new TextBox
         {
             Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false,
