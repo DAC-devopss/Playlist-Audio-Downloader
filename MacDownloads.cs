@@ -206,4 +206,46 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
             throw new IOException("No se detectó la omisión de la pista existente.");
         Console.WriteLine("Prueba en vivo: MP3 descargado, decodificado y omitido al repetir.");
     }
+
+    internal async Task VerifyDownloadWorkflowAsync(CancellationToken token)
+    {
+        if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException();
+        Directory.CreateDirectory(RuntimeFolder);
+        Directory.CreateDirectory(SpotFolder);
+        var spot = Path.Combine(RuntimeFolder, "spotdl-4.6.0");
+        var ffmpeg = Path.Combine(SpotFolder, "ffmpeg");
+        const string failed = "https://open.spotify.com/track/FailedTest";
+        const string sample = "https://open.spotify.com/playlist/TestList";
+        await File.WriteAllTextAsync(ffmpeg, "#!/bin/sh\nexit 0\n", token);
+        await File.WriteAllTextAsync(spot, """
+            #!/bin/sh
+            set -eu
+            [ "$1" = download ]
+            requested=$2
+            shift 2
+            [ "$1" = --simple-tui ]
+            while [ "$1" != --save-errors ]; do shift; done
+            errors=$2
+            if [ "$requested" = 'https://open.spotify.com/playlist/TestList' ]; then
+                printf '%s\n' 'Downloaded "Artist - New": example' 'Skipping Artist - Existing (file already exists)' 'Some YouTube downloads require Deno.'
+                printf '%s\n' 'https://open.spotify.com/track/FailedTest - AudioProviderError: test' > "$errors"
+            else
+                [ "$requested" = 'https://open.spotify.com/track/FailedTest' ]
+                [ "$3" = --overwrite ] && [ "$4" = skip ]
+                printf '%s\n' 'Downloaded "Artist - Retried": example'
+                : > "$errors"
+            fi
+            """ + "\n", token);
+        File.SetUnixFileMode(spot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var options = new DownloadOptions(Path.Combine(home, "offline-audio"), "mp3", "320k", 2);
+        var first = new DownloadReport();
+        var failures = await DownloadAsync([sample], options, false, first.ReadLog, token);
+        if (first.Downloaded != 1 || first.Skipped != 1 || !first.NeedsDeno || !failures.SetEquals([failed]))
+            throw new InvalidOperationException("La prueba de resumen no coincide con los resultados simulados.");
+        var second = new DownloadReport();
+        var remaining = await DownloadAsync(failures.ToArray(), options, true, second.ReadLog, token);
+        if (remaining.Count != 0 || second.Downloaded != 1 || second.Skipped != 0)
+            throw new InvalidOperationException("Falló la prueba de reintento de la pista errónea.");
+        Console.WriteLine("motor macOS: recuento 1 descargada / 1 omitida / 1 fallida; reintento solo de la fallida correcto.");
+    }
 }

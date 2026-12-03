@@ -29,7 +29,17 @@ internal sealed class MacApp : Application
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(80));
             var engine = new MacDownloads(testHome, useSystemTools: false);
-            engine.VerifyLiveDownloadAsync(Path.Combine(testHome, "live-audio"), timeout.Token).GetAwaiter().GetResult();
+            try
+            {
+                engine.VerifyLiveDownloadAsync(Path.Combine(testHome, "live-audio"), timeout.Token).GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        }
+        if (args is ["--verify-download-workflow", var offlineHome])
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            new MacDownloads(offlineHome, useSystemTools: false).VerifyDownloadWorkflowAsync(timeout.Token).GetAwaiter().GetResult();
             return 0;
         }
         smoke = args is ["--smoke-test"];

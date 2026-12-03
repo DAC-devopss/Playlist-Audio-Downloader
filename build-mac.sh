@@ -5,7 +5,13 @@ cd "$(dirname "$0")"
 test "$(uname -m)" = arm64
 temp="$(mktemp -d)"
 mount="$temp/mount"
-trap 'if [[ -d "$mount/Playlist Audio Downloader.app" ]]; then hdiutil detach "$mount" -quiet || true; fi; rm -rf "$temp"' EXIT
+cleanup() {
+    if [[ -d "$mount/Playlist Audio Downloader.app" ]]; then
+        hdiutil detach "$mount" -force -quiet || return
+    fi
+    rm -rf "$temp"
+}
+trap cleanup EXIT
 
 app="$temp/stage/Playlist Audio Downloader.app"
 contents="$app/Contents"
@@ -65,11 +71,9 @@ exe, home = sys.argv[1:]
 os.makedirs(home)
 subprocess.run([exe, "--smoke-test"], check=True, timeout=60)
 subprocess.run([exe, "--verify-dependencies", home], check=True, timeout=230)
-try:
-    subprocess.run([exe, "--verify-live-download", home], check=True, timeout=105)
-except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-    print(f"::notice title=Prueba en vivo pendiente::El proveedor de audio no devolvió un resultado verificable ({error}).")
+subprocess.run([exe, "--verify-download-workflow", home + "-offline"], check=True, timeout=40)
 PY
+hdiutil detach -quiet "$mount" || hdiutil detach -force "$mount"
 
 # Test audio encoding and decoding with the FFmpeg prepared by the app.
 ffmpeg="$temp/test-home/.spotdl/ffmpeg"
@@ -77,7 +81,11 @@ test "$(lipo -archs "$ffmpeg")" = arm64
 "$ffmpeg" -v error -f lavfi -i "sine=frequency=440:duration=1" -c:a libmp3lame -b:a 320k "$temp/sample.mp3"
 "$ffmpeg" -v error -xerror -i "$temp/sample.mp3" -f null -
 echo "FFmpeg arm64: MP3 generado y decodificado correctamente."
-hdiutil detach -quiet "$mount"
+
+# Run the provider-dependent test from the staging copy after ejecting the DMG.
+if ! "$contents/MacOS/PlaylistAudioDownloader" --verify-live-download "$temp/test-home"; then
+    echo "::notice title=Prueba en vivo pendiente::El proveedor de audio no devolvió un resultado verificable."
+fi
 
 (
     cd dist
