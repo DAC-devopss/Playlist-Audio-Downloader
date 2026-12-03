@@ -97,6 +97,10 @@ internal sealed class MainWindow : Window
     private readonly ComboBox format = new() { ItemsSource = Formats, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox bitrate = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly NumericUpDown threads = new() { Minimum = 1, Maximum = 16, Value = 2, FormatString = "0" };
+    private readonly ComboBox provider = new() {
+        ItemsSource = new[] { "Configuración de spotDL", "YouTube Music", "YouTube", "SoundCloud" },
+        SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch
+    };
     private readonly TextBlock status = new() { Text = "Listo para descargar", TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock summary = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
     private readonly ProgressBar bar = new() { Maximum = 100 };
@@ -115,7 +119,7 @@ internal sealed class MainWindow : Window
     {
         Title = "Playlist Audio Downloader";
         Width = 720;
-        Height = 595;
+        Height = 655;
         MinWidth = 535;
         MinHeight = 550;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -140,7 +144,8 @@ internal sealed class MainWindow : Window
         var page = new StackPanel { Spacing = 16, Margin = new Thickness(28, 24) };
         page.Children.Add(new TextBlock { Text = "DAC", FontSize = 23, FontWeight = FontWeight.Bold, Foreground = Blue });
         page.Children.Add(new TextBlock { Text = Title, FontSize = 25, FontWeight = FontWeight.Bold, Foreground = Light });
-        page.Children.Add(Card(Field("Enlace de Spotify", link), settings, Field("Carpeta de destino", destination)));
+        page.Children.Add(Card(Field("Enlace de Spotify", link), settings, Field("Proveedor de audio", provider),
+            Field("Carpeta de destino", destination)));
         page.Children.Add(Card(new TextBlock { Text = "Monitor de descarga", Foreground = Blue }, status, bar, summary));
         page.Children.Add(actions);
         Content = new ScrollViewer { Content = page };
@@ -161,7 +166,7 @@ internal sealed class MainWindow : Window
         retry.Click += async (_, _) =>
         {
             if (lastOptions is not null && failures.Count > 0)
-                await Download(failures.ToArray(), lastOptions, retrying: true);
+                await Download(failures.ToArray(), lastOptions with { Provider = SelectedProvider() }, retrying: true);
         };
         cancel.Click += (_, _) => active?.Cancel();
         logs.Click += (_, _) => ShowLogs();
@@ -225,8 +230,17 @@ internal sealed class MainWindow : Window
             _ when rate.StartsWith("VBR ", StringComparison.Ordinal) => rate[4..],
             _ => rate.Replace(" kbps", "k")
         };
-        return new(folder.Text!, format.SelectedItem!.ToString()!.ToLowerInvariant(), rate, (int)(threads.Value ?? 2));
+        return new(folder.Text!, format.SelectedItem!.ToString()!.ToLowerInvariant(), rate, (int)(threads.Value ?? 2),
+            SelectedProvider());
     }
+
+    private string? SelectedProvider() => provider.SelectedIndex switch
+    {
+        1 => "youtube-music",
+        2 => "youtube",
+        3 => "soundcloud",
+        _ => null
+    };
 
     private async Task Download(string[] urls, DownloadOptions options, bool retrying)
     {
@@ -281,7 +295,7 @@ internal sealed class MainWindow : Window
                 UpdateSummary();
             }
             status.Text = failures.Count == 0 ? "Descarga finalizada. Consulta los logs para ver los detalles."
-                : "Descarga finalizada con fallos. Puedes reintentar esas pistas.";
+                : "Hay pistas fallidas. Puedes cambiar de proveedor y reintentar solo esas pistas.";
             if (failures.Count > 0 && denoNotice && engine.Deno is null &&
                 await Confirm("Instalar Deno", "spotDL indicó que algunas pistas pueden necesitar Deno. ¿Quieres instalarlo en tu perfil?"))
             {
@@ -302,7 +316,7 @@ internal sealed class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        start.IsEnabled = browse.IsEnabled = link.IsEnabled = format.IsEnabled = threads.IsEnabled = !busy;
+        start.IsEnabled = browse.IsEnabled = link.IsEnabled = format.IsEnabled = threads.IsEnabled = provider.IsEnabled = !busy;
         bitrate.IsEnabled = !busy && (format.SelectedItem as string) is not ("FLAC" or "WAV");
         retry.IsEnabled = !busy && failures.Count > 0;
         cancel.IsEnabled = busy;

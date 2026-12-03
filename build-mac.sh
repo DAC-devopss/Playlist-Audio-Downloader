@@ -29,7 +29,7 @@ cat > "$contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>Playlist Audio Downloader</string>
     <key>CFBundleDisplayName</key><string>Playlist Audio Downloader</string>
     <key>CFBundleShortVersionString</key><string>1.3.0</string>
-    <key>CFBundleVersion</key><string>1.3.0</string>
+    <key>CFBundleVersion</key><string>1.3.2</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>PlaylistAudioDownloader.icns</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -50,7 +50,7 @@ iconutil -c icns "$iconset" -o "$resources/PlaylistAudioDownloader.icns"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
-dmg="Playlist-Audio-Downloader-1.3.0-preview.1-macos-arm64.dmg"
+dmg="Playlist-Audio-Downloader-1.3.0-preview.2-macos-arm64.dmg"
 ln -s /Applications "$temp/stage/Applications"
 hdiutil create -ov -quiet -volname "Playlist Audio Downloader" -srcfolder "$temp/stage" -format UDZO "dist/$dmg"
 hdiutil verify "dist/$dmg"

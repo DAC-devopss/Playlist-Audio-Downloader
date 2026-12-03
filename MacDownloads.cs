@@ -5,7 +5,8 @@ using System.Text.RegularExpressions;
 
 namespace PlaylistAudioDownloader;
 
-internal sealed record DownloadOptions(string Destination, string Format, string Bitrate, int Threads);
+internal sealed record DownloadOptions(string Destination, string Format, string Bitrate, int Threads,
+    string? Provider = null);
 
 internal sealed class DownloadReport
 {
@@ -117,6 +118,7 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
             options.Bitrate, "--threads", options.Threads.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--ffmpeg", ffmpeg, "--output", "{artists} - {title}.{output-ext}", "--save-errors", errors]);
         if (retry) args.AddRange(["--overwrite", "skip"]);
+        if (options.Provider is { } provider) args.AddRange(["--audio", provider]);
         return args;
     }
 
@@ -130,7 +132,12 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
             await RunAsync(SpotDl ?? throw new IOException("Falta spotDL."),
                 Arguments(urls, options, FFmpeg ?? throw new IOException("Falta FFmpeg."), errors, retry),
                 options.Destination, log, token);
-            return DownloadReport.FailedTracks(File.Exists(errors) ? File.ReadLines(errors) : []);
+            if (!File.Exists(errors))
+                throw new IOException("spotDL no generó un informe de la descarga. Revisa los logs antes de reintentar.");
+            var report = await File.ReadAllLinesAsync(errors, token);
+            foreach (var line in report.Where(line => line.Contains("Error:", StringComparison.Ordinal)))
+                log(line);
+            return DownloadReport.FailedTracks(report);
         }
         finally { File.Delete(errors); }
     }
@@ -195,6 +202,12 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
         var report = new DownloadReport();
         void Read(string line) { report.ReadLog(line); Console.WriteLine(line.Trim()); }
         var result = await DownloadAsync([album], options, false, Read, token);
+        if (result.Count > 0)
+        {
+            Console.WriteLine("YouTube Music devolvió un error; probando solo la pista fallida con SoundCloud.");
+            report = new DownloadReport();
+            result = await DownloadAsync(result.ToArray(), options with { Provider = "soundcloud" }, true, Read, token);
+        }
         var mp3 = Directory.GetFiles(destination, "*.mp3").SingleOrDefault();
         if (result.Count > 0 || report.Downloaded != 1 || mp3 is null)
             throw new IOException("La pista de prueba no se descargó correctamente.");
@@ -232,6 +245,7 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
             else
                 [ "$requested" = 'https://open.spotify.com/track/FailedTest' ]
                 [ "$3" = --overwrite ] && [ "$4" = skip ]
+                [ "$5" = --audio ] && [ "$6" = soundcloud ]
                 printf '%s\n' 'Downloaded "Artist - Retried": example'
                 : > "$errors"
             fi
@@ -243,9 +257,9 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
         if (first.Downloaded != 1 || first.Skipped != 1 || !first.NeedsDeno || !failures.SetEquals([failed]))
             throw new InvalidOperationException("La prueba de resumen no coincide con los resultados simulados.");
         var second = new DownloadReport();
-        var remaining = await DownloadAsync(failures.ToArray(), options, true, second.ReadLog, token);
+        var remaining = await DownloadAsync(failures.ToArray(), options with { Provider = "soundcloud" }, true, second.ReadLog, token);
         if (remaining.Count != 0 || second.Downloaded != 1 || second.Skipped != 0)
             throw new InvalidOperationException("Falló la prueba de reintento de la pista errónea.");
-        Console.WriteLine("motor macOS: recuento 1 descargada / 1 omitida / 1 fallida; reintento solo de la fallida correcto.");
+        Console.WriteLine("motor macOS: recuento 1 descargada / 1 omitida / 1 fallida; reintento solo de la fallida con otro proveedor correcto.");
     }
 }
