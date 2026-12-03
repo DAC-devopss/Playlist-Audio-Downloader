@@ -70,6 +70,7 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
 
     public async Task PrepareAsync(Action<string> log, CancellationToken token)
     {
+        if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException("Esta compilación requiere macOS.");
         Directory.CreateDirectory(RuntimeFolder);
         if (SpotDl is null)
         {
@@ -185,5 +186,24 @@ internal sealed class MacDownloads(string? home = null, bool useSystemTools = tr
             args[1] != failure || args[2] != "--simple-tui" || args[^1] != "skip")
             throw new InvalidOperationException("Resumen y reintento incorrectos.");
         Console.WriteLine("macOS arm64: enlaces, resumen y reintento verificados.");
+    }
+
+    internal async Task VerifyLiveDownloadAsync(string destination, CancellationToken token)
+    {
+        var album = "https://open.spotify.com/album/7KncgJeqzF8dsFaiMHd9cH";
+        var options = new DownloadOptions(destination, "mp3", "320k", 2);
+        var report = new DownloadReport();
+        void Read(string line) { report.ReadLog(line); Console.WriteLine(line.Trim()); }
+        var result = await DownloadAsync([album], options, false, Read, token);
+        var mp3 = Directory.GetFiles(destination, "*.mp3").SingleOrDefault();
+        if (result.Count > 0 || report.Downloaded != 1 || mp3 is null)
+            throw new IOException("La pista de prueba no se descargó correctamente.");
+        await RunAsync(FFmpeg!, ["-v", "error", "-xerror", "-i", mp3, "-f", "null", "-"],
+            destination, Console.WriteLine, token);
+        report = new DownloadReport();
+        result = await DownloadAsync([album], options, true, Read, token);
+        if (result.Count > 0 || report.Skipped != 1 || report.Downloaded != 0)
+            throw new IOException("No se detectó la omisión de la pista existente.");
+        Console.WriteLine("Prueba en vivo: MP3 descargado, decodificado y omitido al repetir.");
     }
 }

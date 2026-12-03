@@ -25,6 +25,13 @@ internal sealed class MacApp : Application
             VerifyDependencies(home).GetAwaiter().GetResult();
             return 0;
         }
+        if (args is ["--verify-live-download", var testHome])
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(80));
+            var engine = new MacDownloads(testHome, useSystemTools: false);
+            engine.VerifyLiveDownloadAsync(Path.Combine(testHome, "live-audio"), timeout.Token).GetAwaiter().GetResult();
+            return 0;
+        }
         smoke = args is ["--smoke-test"];
         if (smoke) MacDownloads.SelfTest();
         return AppBuilder.Configure<MacApp>().UsePlatformDetect().StartWithClassicDesktopLifetime([]);

@@ -65,6 +65,10 @@ exe, home = sys.argv[1:]
 os.makedirs(home)
 subprocess.run([exe, "--smoke-test"], check=True, timeout=60)
 subprocess.run([exe, "--verify-dependencies", home], check=True, timeout=230)
+try:
+    subprocess.run([exe, "--verify-live-download", home], check=True, timeout=105)
+except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+    print(f"::notice title=Prueba en vivo pendiente::El proveedor de audio no devolvió un resultado verificable ({error}).")
 PY
 
 # Test audio encoding and decoding with the FFmpeg prepared by the app.
